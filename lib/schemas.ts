@@ -29,6 +29,15 @@ export const RerunInput = z.object({
 });
 export type RerunInput = z.infer<typeof RerunInput>;
 
+/** User-edited category allocations sent when replanning around a custom budget split. */
+export const CustomBudgetItem = z.object({
+  category: z.string().trim().min(1).max(80),
+  amount: z.coerce.number().min(0).max(10_000_000),
+});
+export type CustomBudgetItem = z.infer<typeof CustomBudgetItem>;
+export const CustomBudget = z.array(CustomBudgetItem).min(1).max(25);
+export type CustomBudget = z.infer<typeof CustomBudget>;
+
 // ---- Agent output schemas (runtime-validated between agents) ----
 export const Step = z.object({
   id: z.string(), title: z.string(), goal: z.string(), priority: Priority,
@@ -83,7 +92,7 @@ export type Stage = "planning" | "executing" | "auditing" | "revising" | "rechec
 export type FinalStatus = "pending" | "approved" | "needs_attention";
 export interface Plan {
   event: EventInput;
-    baseline?: { score: number; label: string; open: number };
+  baseline?: { score: number; label: string; open: number };
   mastermind: Mastermind;
   workhorse: Workhorse;
   devils_advocate: { status: FinalStatus; issues: Issue[]; revision_summary: string };
