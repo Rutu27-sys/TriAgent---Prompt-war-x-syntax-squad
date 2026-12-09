@@ -83,14 +83,31 @@ button,input,select,textarea{font:inherit;color:inherit}
 .dfoot{display:flex;gap:.6rem;flex-wrap:wrap;position:sticky;bottom:-1.3rem;background:var(--paper);padding:.9rem 0 1.3rem;margin-top:1rem}
 .drawer .formgrid{grid-template-columns:1fr 1fr;padding:0;border:0;background:none}
 
-/* --- Landing paper grid, stickers & card animations --- */
-.landing-page,.wrap.hero{background-image:radial-gradient(rgba(23,25,35,.11) 1px,transparent 1px);background-size:22px 22px}
+/* --- Modular Bento, Stickers & Card Animations --- */
+.landing-page{background-color:var(--paper);background-image:linear-gradient(to right,rgba(23,25,35,.05) 1px,transparent 1px),linear-gradient(to bottom,rgba(23,25,35,.05) 1px,transparent 1px);background-size:48px 48px}
+.bento-hero-shell{position:relative;display:grid;grid-template-columns:1.45fr .85fr;gap:1.25rem;align-items:stretch;border:2px solid var(--ink);border-radius:28px;background:rgba(255,255,255,.78);padding:2rem;box-shadow:7px 7px 0 var(--ink);overflow:hidden}
+.bento-side-stack{display:grid;grid-template-rows:1fr auto;gap:1.1rem}
+.bento-tile{border:2px solid var(--ink);border-radius:22px;padding:1.15rem 1.25rem;background:var(--paper);display:flex;flex-direction:column;justify-content:space-between;transition:transform .2s ease,box-shadow .2s ease}
+.bento-tile:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--ink)}
+.bento-tile.dark-bento{background:var(--ink);color:var(--paper);gap:.9rem}
+.bento-plus{font-family:var(--mono),monospace;font-size:1.15rem;font-weight:700;line-height:1}
+.bento-stage-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:.25rem 0}
+.bento-pill-icon{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3rem;padding:.65rem .4rem;border-radius:14px;color:var(--ink);font-weight:700;animation:bentoStepPulse 3.6s ease-in-out infinite;transition:transform .22s cubic-bezier(.22,1,.36,1)}
+.bento-pill-icon.p-violet{background:var(--violet);animation-delay:0s}
+.bento-pill-icon.p-amber{background:var(--amber);animation-delay:1.2s}
+.bento-pill-icon.p-pink{background:var(--pink);animation-delay:2.4s}
+.bento-tile:hover .bento-plus{display:inline-block;transform:rotate(90deg) scale(1.15);transition:transform .25s cubic-bezier(.22,1,.36,1)}
+.bento-tile.dark-bento:hover .bento-pill-icon{transform:translateY(-3px) scale(1.03)}
+@keyframes bentoStepPulse{0%,72%,100%{transform:translateY(0) scale(1)}20%{transform:translateY(-4px) scale(1.04)}}
+@media(max-width:900px){.bento-hero-shell{grid-template-columns:1fr;padding:1.35rem}}
+
 .hero-stickers{display:flex;gap:.65rem;flex-wrap:wrap;margin-bottom:1rem}
 .mini-sticker{font-size:.78rem;padding:.22rem .75rem;box-shadow:2px 2px 0 var(--ink);transition:transform .2s ease}
 .mini-sticker.s-pink{background:var(--pink);transform:rotate(-3deg)}
 .mini-sticker.s-amber{background:var(--amber);transform:rotate(2.5deg)}
-.wrap.hero:hover .mini-sticker.s-pink{transform:rotate(-5deg) translateY(-2px)}
-.wrap.hero:hover .mini-sticker.s-amber{transform:rotate(4deg) translateY(-2px)}
+.bento-hero-shell:hover .mini-sticker.s-pink{transform:rotate(-5deg) translateY(-2px)}
+.bento-hero-shell:hover .mini-sticker.s-amber{transform:rotate(4deg) translateY(-2px)}
+
 .card-pop{opacity:0;transform:translateY(16px) scale(.985);transition:opacity .45s ease,transform .45s cubic-bezier(.22,1,.36,1),box-shadow .2s ease}
 .card-pop.is-visible{opacity:1;transform:translateY(0) scale(1)}
 .feature-card:hover,.how-banner:hover{transform:translateY(-4px);box-shadow:6px 6px 0 var(--ink)}
@@ -113,4 +130,4 @@ button,input,select,textarea{font:inherit;color:inherit}
 .preset:hover{transform:translateY(-5px) rotate(-1.5deg) scale(1.015);box-shadow:7px 7px 0 var(--ink)}
 .preset:hover::after{transform:translateX(110%)}
 
-@media(prefers-reduced-motion:reduce){.card-pop{opacity:1;transform:none;transition:none}.anim-float,.agent-card:hover .blob{animation:none!important}.agent-card,.agent-card .blob,.agent-card .blob svg,.preset,.preset::after,.mini-sticker,.wrap.hero:hover .mini-sticker.s-pink,.wrap.hero:hover .mini-sticker.s-amber{transition:none!important;transform:none!important}}
+@media(prefers-reduced-motion:reduce){.card-pop{opacity:1;transform:none;transition:none}.anim-float,.agent-card:hover .blob,.bento-pill-icon{animation:none!important}.agent-card,.agent-card .blob,.agent-card .blob svg,.preset,.preset::after,.mini-sticker,.bento-hero-shell:hover .mini-sticker.s-pink,.bento-hero-shell:hover .mini-sticker.s-amber,.bento-tile,.bento-tile:hover .bento-plus,.bento-tile.dark-bento:hover .bento-pill-icon{transition:none!important;transform:none!important}}

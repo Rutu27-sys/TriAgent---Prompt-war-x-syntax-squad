@@ -97,25 +97,74 @@ export default function Landing({ onStart, onPreset }: { onStart: () => void; on
       </header>
 
       <section className="wrap hero" style={{ position: "relative" }}>
-        <div className="hero-stickers" aria-hidden="true">
-          <span className="sticker mini-sticker s-pink">Zero clashes</span>
-          <span className="sticker mini-sticker s-amber">INR budget check</span>
-        </div>
-        <h1 className="reveal">Big events. Smaller chaos.</h1>
-        <p className="lead reveal">
-          Tell us the budget, guests and date. Three AI agents plan it, build it and try to break it before you ever
-          see it.
-        </p>
-        <div
-          className="reveal"
-          style={{ display: "flex", gap: "1.25rem", flexWrap: "wrap", alignItems: "center" }}
-        >
-          <button className="btn" onClick={onStart}>
-            Build My Event Plan <ArrowRight size={18} />
-          </button>
-          <a href="#how-it-works" className="btn ghost" style={{ textDecoration: "none" }}>
-            How it works
-          </a>
+        <div className="bento-hero-shell reveal">
+          <div>
+            <div className="hero-stickers" aria-hidden="true">
+              <span className="sticker mini-sticker s-pink">Zero clashes</span>
+              <span className="sticker mini-sticker s-amber">INR budget check</span>
+            </div>
+            <h1>Big events. Smaller chaos.</h1>
+            <p className="lead">
+              Tell us the budget, guests and date. Three AI agents plan it, build it and try to break it before you ever
+              see it.
+            </p>
+            <div style={{ display: "flex", gap: "1.25rem", flexWrap: "wrap", alignItems: "center" }}>
+              <button className="btn" onClick={onStart}>
+                Build My Event Plan <ArrowRight size={18} />
+              </button>
+              <a href="#how-it-works" className="btn ghost" style={{ textDecoration: "none" }}>
+                How it works
+              </a>
+            </div>
+          </div>
+
+          <div className="bento-side-stack">
+            <div className="bento-tile dark-bento">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span className="bento-plus" style={{ color: "var(--lime)" }}>+</span>
+                <span className="mono sm muted2">01 / 02 / 03</span>
+              </div>
+
+              <div className="bento-stage-strip" aria-hidden="true">
+                <div className="bento-pill-icon p-violet">
+                  <Brain size={18} color="#171923" />
+                  <span className="mono sm">01 Plan</span>
+                </div>
+                <div className="bento-pill-icon p-amber">
+                  <Hammer size={18} color="#171923" />
+                  <span className="mono sm">02 Draft</span>
+                </div>
+                <div className="bento-pill-icon p-pink">
+                  <ShieldAlert size={18} color="#171923" />
+                  <span className="mono sm">03 Audit</span>
+                </div>
+              </div>
+
+              <div>
+                <b className="serif" style={{ fontSize: "1.35rem", display: "block" }}>
+                  Plan · Draft · Audit
+                </b>
+                <p className="sm muted2" style={{ margin: "0.35rem 0 0" }}>
+                  Mastermind scopes tasks, Workhorse builds timeline &amp; INR split, Devil&apos;s Advocate stress-tests.
+                </p>
+              </div>
+            </div>
+
+            <div className="bento-tile lime-bento" style={{ background: "var(--lime)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span className="bento-plus">+</span>
+                <span className="mono sm" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                  <Sparkles size={14} /> LIVE WAR ROOM
+                </span>
+              </div>
+              <div style={{ marginTop: "0.6rem" }}>
+                <b style={{ fontSize: "1.05rem", display: "block" }}>
+                  Deterministic checks + custom budget replan
+                </b>
+                <span className="sm muted">Lock approved plans or undo anytime to tweak.</span>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
