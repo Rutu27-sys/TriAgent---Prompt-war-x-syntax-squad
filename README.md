@@ -9,7 +9,7 @@ Built solo in 4 hours for **PromptWars x Syntax Squad** (Hack2skill).
 
 ## 1. Problem & Solution
 - **The Challenge:** Planning an event from scratch often results in scattered notes, overlapping schedule slots, underestimated INR budgets, and overlooked logistics until event day.
-- **Our Solution:** **TriAgent** orchestrates three specialized AI agents—**Mastermind**, **Workhorse**, and **Devil's Advocate**—paired with deterministic JavaScript validation to produce an actionable schedule, INR budget breakdown, and checklist.
+- **Our Solution:** **TriAgent** turns a simple event brief (budget, guests, date, duration, and venue) into a practical event plan—schedule, INR budget split, and checklist—using three AI agents that plan, draft, and audit the plan together. It checks for budget overruns, schedule clashes, and missing steps using clear code rules to show a 0–100 risk score, and lets you tweak numbers, replan, track versions, and copy your final plan in one place.
 - **Why It Works:** Instead of relying on a single unverified AI response, Devil's Advocate and code-level checks catch budget overruns, schedule clashes, and duration mismatches, allowing one targeted revision loop and interactive user adjustments before final approval.
 
 ---
@@ -43,10 +43,10 @@ Built solo in 4 hours for **PromptWars x Syntax Squad** (Hack2skill).
 
 ## 4. Prompt Engineering Log
 
-### A. System Prompts & Agent Roles
+### A. System Prompts & Agent Roles (Master prompt )
 TriAgent 
  Role: Act as a Staff Full-Stack Engineer, AI Systems Architect and Creative UI/UX Designer. Build TriAgent, a responsive AI-powered event planning application.
-# Product Vision
+**Product Vision**
 **Pitch:** Three specialised AI agents collaborate to transform event requirements into a practical, budget-conscious and independently validated event blueprint.
 **Tagline:** Three minds. One event-ready plan.
 
