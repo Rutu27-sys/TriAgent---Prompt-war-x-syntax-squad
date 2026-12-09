@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
-import { ADVOCATE, MASTERMIND, WORKHORSE } from "@/lib/agents";
+import { ADVOCATE, MASTERMIND, RERUN_RULES, WORKHORSE } from "@/lib/agents";
 import { callAgent } from "@/lib/gemini";
-import { AdvocateOut, EventInput, MastermindOut, WorkhorseOut, type Issue, type Mastermind, type Plan, type RiskPoint, type Stage, type Workhorse } from "@/lib/schemas";
+import { AdvocateOut, EventInput, MastermindOut,RerunInput, WorkhorseOut, type Issue, type Mastermind, type Plan, type RiskPoint, type Stage, type Workhorse } from "@/lib/schemas";
 import { classify, clampBudget, inr, mergeIssues, mk, riskScore, runChecks, stepFor, summarize } from "@/lib/validate";
 import { buildWarRoom } from "@/lib/warroom";
 
@@ -19,8 +19,14 @@ const point = (round: number, is: Issue[], prev: Issue[] | null): RiskPoint => {
 export async function POST(req: Request) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return Response.json({ error: "Server is missing GEMINI_API_KEY. Add it in your environment variables." }, { status: 500 });
-  const parsed = EventInput.safeParse(await req.json().catch(() => null));
+  const raw = await req.json().catch(() => null);
+  const parsed = EventInput.safeParse(raw);
   if (!parsed.success) return Response.json({ error: parsed.error.issues.map((i) => i.message).join("; ") }, { status: 400 });
+
+  const rr = RerunInput.safeParse(raw?.rerun), rerun = rr.success ? rr.data : null;
+  const baseline = rerun ? { score: rerun.previous_score, label: classify(rerun.previous_score), open: rerun.open_issues.length } : undefined;
+  const rerunCtx = rerun ? { previous_risk_score: rerun.previous_score, unresolved_risks: rerun.open_issues, previous_plan: rerun.previous_plan } : undefined;
+  const sys = (t: string) => (rerun ? t + RERUN_RULES : t);
 
   const ev = parsed.data, genai = new GoogleGenAI({ apiKey: key }), deadline = Date.now() + 55000, enc = new TextEncoder();
 
@@ -62,12 +68,13 @@ export async function POST(req: Request) {
       };
 
       try {
+        if (rerun) log.push(`Re-run: keeping your plan's core and resolving ${rerun.open_issues.length} flagged risk(s) (previous risk index ${rerun.previous_score}).`);
         send({ type: "plan", plan: snap("planning") });
-        mm = await callAgent(genai, "Mastermind", MASTERMIND, { event: ev }, MastermindOut, deadline);
+        mm = await callAgent(genai, "Mastermind", sys(MASTERMIND), { event: ev, rerun: rerunCtx }, MastermindOut, deadline);
         log.push(`Mastermind split the brief into ${mm.steps.length} prioritised tasks.`);
         send({ type: "plan", plan: snap("executing") });
 
-        wh = await callAgent(genai, "Workhorse", WORKHORSE, { event: ev, plan: mm }, WorkhorseOut, deadline);
+        wh = await callAgent(genai, "Workhorse", sys(WORKHORSE), { event: ev, plan: mm, rerun: rerunCtx }, WorkhorseOut, deadline);
         log.push(`Workhorse drafted ${wh.schedule.length} schedule blocks, ${wh.checklist.length} tasks and allocated ${inr(wh.budget.reduce((s, b) => s + b.amount, 0))}.`);
         send({ type: "plan", plan: snap("auditing") });
 
@@ -78,7 +85,7 @@ export async function POST(req: Request) {
 
         if (blocking.length) {
           send({ type: "plan", plan: snap("revising") });
-          wh = await callAgent(genai, "Workhorse (revision)", WORKHORSE, {
+          wh = await callAgent(genai, "Workhorse (revision)", sys(WORKHORSE), {
             event: ev, plan: mm, mode: "revision", previous: wh,
             issues: blocking.map((i) => ({ step_id: i.step_id, severity: i.severity, issue: i.issue, evidence: i.evidence, fix: i.fix })),
           }, WorkhorseOut, deadline);

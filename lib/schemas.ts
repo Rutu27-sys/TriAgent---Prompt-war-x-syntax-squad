@@ -21,6 +21,14 @@ export const EventInput = z.object({
 });
 export type EventInput = z.infer<typeof EventInput>;
 
+/** Context sent from the dashboard when the user edits inputs and re-runs the agents. */
+export const RerunInput = z.object({
+  previous_score: z.number().min(0).max(100),
+  open_issues: z.array(z.object({ severity: Severity, category: z.string(), issue: z.string(), fix: z.string().default("") })).max(20),
+  previous_plan: z.object({ schedule: z.array(z.unknown()), budget: z.array(z.unknown()), checklist: z.array(z.unknown()) }).optional(),
+});
+export type RerunInput = z.infer<typeof RerunInput>;
+
 // ---- Agent output schemas (runtime-validated between agents) ----
 export const Step = z.object({
   id: z.string(), title: z.string(), goal: z.string(), priority: Priority,
@@ -75,6 +83,7 @@ export type Stage = "planning" | "executing" | "auditing" | "revising" | "rechec
 export type FinalStatus = "pending" | "approved" | "needs_attention";
 export interface Plan {
   event: EventInput;
+    baseline?: { score: number; label: string; open: number };
   mastermind: Mastermind;
   workhorse: Workhorse;
   devils_advocate: { status: FinalStatus; issues: Issue[]; revision_summary: string };

@@ -30,3 +30,11 @@ RULES:
 - Severity: critical = event cannot run; high = likely failure; medium = noticeable gap; low = polish.
 - step_id = the Mastermind step the fix belongs to. If the draft is genuinely sound return {"issues":[]}.
 EXAMPLE ISSUE: {"step_id":"S3","severity":"high","category":"unrealistic","issue":"Food budget too low","evidence":"₹1,500 for 100 guests = ₹15/head","fix":"Raise Food to at least ₹6,000 (₹60/head) by reducing Decor"}`;
+
+export const RERUN_RULES = `
+
+RERUN MODE (a "rerun" object is present in the input):
+- The user already received a plan that was flagged. "previous_plan" is that plan and "unresolved_risks" are the flagged risks.
+- PRESERVE the user's core intent: keep the event type, theme, key activities, venue and the user's constraints. Reuse previous items that were not flagged; change only what is needed.
+- RESOLVE every unresolved risk with a concrete change (re-split the budget, move or trim sessions, add missing tasks). The current event fields may differ from the previous run and always win over previous_plan.
+- Mastermind: add or re-prioritise steps that target each risk. Workhorse: apply the fixes while still satisfying every hard rule.`;
