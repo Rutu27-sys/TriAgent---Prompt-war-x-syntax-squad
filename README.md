@@ -52,7 +52,7 @@ TriAgent
 
 The application must solve three core problems: inefficient planning, budget overruns and overlooked scheduling or logistical conflicts. It must deliver an actionable event plan, not a generic chatbot response.
 
-# 1. Tech Stack & Constraints
+**1. Tech Stack & Constraints**
 - Next.js (App Router), React, typescipt and CSS.
 - Gemini API using `@google/genai` and `gemini-3.5-flash-lite`.
 - GSAP for animations.
@@ -63,7 +63,7 @@ The application must solve three core problems: inefficient planning, budget ove
 
 Use modular components, reusable logic, strict TypeScript types and server-side API routes. Store API credentials exclusively in environment variables (`GEMINI_API_KEY`). Never expose secrets on the client.
 
-# 2. Three-Agent Architecture
+** 2. Three-Agent Architecture**
 Implement three specialised agents with distinct system instructions:
 
 **MASTERMIND | Strategic Planner**
@@ -86,7 +86,7 @@ Implement three specialised agents with distinct system instructions:
 
 Orchestration: Mastermind → Workhorse → Devil's Advocate. Allow a maximum of ONE automated revision round before marking unresolved issues as `needs_attention`.
 
-# 3. Signature Feature: Agent War Room
+**3. Signature Feature: Agent War Room**
 
 Build an interactive visual orchestration workspace that exposes the actual collaboration between the three agents.
 
@@ -105,7 +105,7 @@ Use a dark navy graph canvas, subtle grid background, animated connections and d
 
 Recalculate after each review round. Display previous score, current score, risk classification and resolved/unresolved issues. Never artificially lower the score or approve an invalid plan.
 
-# 4. Functional Application & Pages
+**4. Functional Application & Pages**
 
 **Landing Page**
 - Bold editorial hero with the heading "Big events. Smaller chaos."
@@ -130,7 +130,7 @@ Include:
 
 Use a persistent sidebar and responsive content grid. All displayed information must originate from the generated plan or user interactions.
 
-### 5. Structured AI Output
+**5. Structured AI Output**
 
 Enforce a consistent JSON contract:
 
@@ -179,7 +179,7 @@ Define explicit TypeScript interfaces and runtime schemas for every field. Use G
 
 Perform numerical and scheduling checks independently in JavaScript. The budget must never exceed the user's limit, schedule entries must not conflict, and unresolved critical issues must prevent final approval.
 
-# 6. Design System & Creative Direction
+**6. Design System & Creative Direction**
 
 Use the supplied visual references as inspiration for an original design language, never as templates to reproduce.
 
@@ -202,7 +202,7 @@ Use expressive serif headings, clean sans-serif interface typography and monospa
 
 Avoid generic AI dashboard aesthetics, excessive gradients, unnecessary glassmorphism and decorative clutter.
 
-# 7. Interactions & User Experience
+**7. Interactions & User Experience**
 
 - Use GSAP for subtle entrance animations, agent transitions and workflow reveals.
 - Make sample presets populate the form instantly.
@@ -213,7 +213,7 @@ Avoid generic AI dashboard aesthetics, excessive gradients, unnecessary glassmor
 - Respect reduced-motion preferences.
 - Ensure desktop, tablet and mobile responsiveness.
 
-### 8. Engineering Constraints & Deliverables
+**8. Engineering Constraints & Deliverables**
 
 Implement:
 - `app/api/generate/route.ts` for secure agent orchestration.
