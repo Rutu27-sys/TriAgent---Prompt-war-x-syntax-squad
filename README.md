@@ -3,8 +3,7 @@
 Built solo in 4 hours for **PromptWars x Syntax Squad** (Hack2skill).
 
 **Live Demo:** triagent-l7k80n8uh-rutu12.vercel.app 
-**GitHub Repo:** [https://github.com/YOUR_USERNAME/YOUR_REPO_NAME](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME)  
-**Demo Video:** [Link to LinkedIn / YouTube / Drive video]
+**GitHub Repo:** https://github.com/Rutu27-sys/TriAgent-Prompt-war-x-syntax-squad.git  
 
 ---
 
