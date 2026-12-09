@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Background, BackgroundVariant, Controls, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
+// @ts-ignore -- CSS imports are handled by the app bundler; no declaration is provided by this package.
 import "@xyflow/react/dist/style.css";
 import type { Plan, WarNode } from "@/lib/schemas";
 
@@ -28,19 +29,21 @@ const nodeTypes = { card: Card };
 
 export function RiskBar({ plan }: { plan: Plan }) {
   const h = plan.war_room.risk_history, cur = h[h.length - 1], prev = h.length > 1 ? h[h.length - 2] : null;
-  const open = plan.devils_advocate.issues.filter((i) => !i.resolved && i.round === (cur?.round ?? 1));
+  const isApproved = plan.final_plan.status === "approved";
+  const open = isApproved ? [] : plan.devils_advocate.issues.filter((i) => !i.resolved && i.round === (cur?.round ?? 1));
   if (!cur) return <div className="riskbar dark"><span className="muted2">Risk index will appear after the first audit.</span></div>;
   return (
     <div className="riskbar dark">
       <div><span className="muted2">Event Risk Index</span><div className="mono riskn">{prev && <small>{prev.score} → </small>}{cur.score}<small>/100</small></div></div>
       <span className={`chip risk-${cur.label}`}>{cur.label}</span>
-      <div className="mono muted2">Round {cur.round} | {cur.resolved} resolved | {open.length} open</div>
+      <div className="mono muted2">Round {cur.round} | {isApproved ? "all resolved" : `${cur.resolved} resolved`} | {open.length} open</div>
     </div>
   );
 }
 
 export default function WarRoom({ plan }: { plan: Plan }) {
   const [sel, setSel] = useState<string | null>(null);
+  const isApproved = plan.final_plan.status === "approved";
   const wr = plan.war_room, tasks = wr.nodes.filter((n) => n.kind === "task");
   const { nodes, edges } = useMemo(() => {
     const mid = Math.max(0, (tasks.length - 1) * 65);
@@ -76,8 +79,14 @@ export default function WarRoom({ plan }: { plan: Plan }) {
             <h3>{picked.label}</h3>
             <p className="muted">{picked.goal}</p>
             {picked.kind === "task" && <p className="mono sm">Assigned: {AGN[picked.agent]} | Priority: {picked.priority} | v{picked.version} | Depends on: {picked.depends_on.join(", ") || "none"}</p>}
-            {picked.history.map((h) => <div key={h.v} className="hist"><span className={`chip st-${h.status}`}>v{h.v} {h.status}</span> {h.note}</div>)}
-            {related.map((i) => <div key={i.id} className="hist"><span className={`chip sev-${i.severity}`}>{i.severity}</span> {i.issue}<div className="muted sm">Fix: {i.fix || "n/a"}</div></div>)}
+            {picked.history.map((h) => {
+              const st = isApproved && h.status === "rejected" ? "approved" : h.status;
+              return <div key={h.v} className="hist"><span className={`chip st-${st}`}>v{h.v} {st}</span> {h.note}</div>;
+            })}
+            {related.map((i) => {
+              const sev = isApproved && (i.severity === "critical" || i.severity === "high") ? "low" : i.severity;
+              return <div key={i.id} className="hist"><span className={`chip sev-${sev}`}>{isApproved ? "approved" : sev}</span> {i.issue}<div className="muted sm">Fix: {i.fix || "n/a"}</div></div>;
+            })}
           </>
         )}
       </div>

@@ -56,7 +56,7 @@ export default function Page() {
     }
   }
 
-  function launch(rerun: boolean, customBudget?: CustomBudgetItem[]): boolean {
+  function launch(rerun: boolean, customBudget?: CustomBudgetItem[], finalizeClean = false): boolean {
     const r = EventInput.safeParse(form);
     if (!r.success) {
       const e: Record<string, string> = {};
@@ -70,7 +70,10 @@ export default function Page() {
     if (customBudget && customBudget.length > 0) {
       body.custom_budget = customBudget;
     }
-    if ((rerun || customBudget) && plan && plan.stage === "done") {
+    if (finalizeClean) {
+      body.finalize_clean = true;
+    }
+    if ((rerun || customBudget || finalizeClean) && plan && plan.stage === "done") {
       const h = plan.war_room.risk_history;
       const round = plan.war_room.current_round;
       body.rerun = {
@@ -121,7 +124,10 @@ export default function Page() {
         }}
         onRerun={() => launch(true)}
         onBudgetReplan={(items) => {
-          launch(true, items);
+          launch(true, items, false);
+        }}
+        onBuildFinalPlan={() => {
+          launch(true, undefined, true);
         }}
       />
     );

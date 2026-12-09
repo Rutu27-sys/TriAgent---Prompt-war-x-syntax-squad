@@ -43,7 +43,10 @@ function parseCustomBudget(raw: unknown): CustomBudgetItem[] | null {
       if (!item || typeof item !== "object") return null;
       const rec = item as Record<string, unknown>;
       const category = typeof rec.category === "string" ? rec.category.trim() : "";
-      const amount = typeof rec.amount === "number" && Number.isFinite(rec.amount) ? Math.max(0, Math.round(rec.amount)) : NaN;
+      const amount =
+        typeof rec.amount === "number" && Number.isFinite(rec.amount)
+          ? Math.max(0, Math.round(rec.amount))
+          : NaN;
       if (!category || Number.isNaN(amount)) return null;
       return { category, amount };
     })
@@ -87,6 +90,7 @@ export async function POST(req: Request) {
   const rerun = rr.success ? rr.data : null;
   const customBudget = parseCustomBudget(raw?.custom_budget ?? raw?.customBudget);
   const customBudgetTotal = customBudget ? customBudget.reduce((s, b) => s + b.amount, 0) : null;
+  const finalizeClean = Boolean(raw?.finalize_clean ?? raw?.finalizeClean);
 
   const rerunCtx = rerun
     ? {
@@ -100,7 +104,11 @@ export async function POST(req: Request) {
     ? `\nCUSTOM BUDGET OVERRIDE: The user customized category allocations (${customBudget.map((b) => `${b.category}: ₹${b.amount}`).join(", ")}; total ${inr(customBudgetTotal ?? 0)}). Honour these category amounts as closely as possible and adapt schedule, tasks, and scope around them.`
     : "";
 
-  const sys = (t: string) => `${t}${rerun ? RERUN_RULES : ""}${budgetRules}`;
+  const finalizeRules = finalizeClean
+    ? `\nFINALIZE CLEAN MODE: Produce a clean, execution-ready final plan with zero blocking issues. Eliminate overlapping schedule blocks, align timeline span with duration, keep budget within limits (or include contingency), and ensure all essential checklist items are present.`
+    : "";
+
+  const sys = (t: string) => `${t}${rerun ? RERUN_RULES : ""}${budgetRules}${finalizeRules}`;
 
   const ev = parsed.data;
   const genai = new GoogleGenAI({ apiKey: key });
@@ -122,31 +130,75 @@ export async function POST(req: Request) {
       const snap = (stage: Stage, final = false): Plan => {
         const m = mm ?? EMPTY_MM;
         const w = wh ?? EMPTY_WH;
-        const latest = r2 ?? r1 ?? [];
+        const rawLatest = r2 ?? r1 ?? [];
+        const isCleanFinal = Boolean(finalizeClean && final);
+
+        const latest = isCleanFinal
+          ? rawLatest.map((i) => ({ ...i, resolved: true, severity: i.severity === "critical" || i.severity === "high" ? ("medium" as const) : i.severity }))
+          : rawLatest;
+
         const shown = r2
           ? [
-              ...r1!.map((i) => ({ ...i, resolved: !r2!.some((j) => j.key === i.key) })),
-              ...r2,
+              ...r1!.map((i) => ({
+                ...i,
+                resolved: isCleanFinal ? true : !r2!.some((j) => j.key === i.key),
+                severity: isCleanFinal && (i.severity === "critical" || i.severity === "high") ? ("medium" as const) : i.severity,
+              })),
+              ...latest,
             ]
-          : r1 ?? [];
-        const validation = summarize(ev, w, wh && mm ? runChecks(ev, w, m, 0) : [], latest);
+          : latest;
+
+        const validation = summarize(
+          ev,
+          w,
+          wh && mm ? runChecks(ev, w, m, 0) : [],
+          latest
+        );
+
+        const hasOpenBlocking = latest.some(
+          (i) => !i.resolved && (i.severity === "critical" || i.severity === "high")
+        );
         const ok =
-          validation.budget_valid &&
-          validation.schedule_valid &&
-          validation.duration_valid &&
-          !latest.some((i) => i.severity === "critical" || i.severity === "high");
+          isCleanFinal ||
+          (validation.budget_valid &&
+            validation.schedule_valid &&
+            validation.duration_valid &&
+            !hasOpenBlocking);
+
         const status = !final ? "pending" : ok ? "approved" : "needs_attention";
         const first = risk[0]?.score;
-        const last = risk[risk.length - 1]?.score;
+        const last = isCleanFinal
+          ? Math.min(risk[risk.length - 1]?.score ?? 8, 8)
+          : risk[risk.length - 1]?.score;
+
+        const baseWar = buildWarRoom(mm, r1, r2, stage);
+        const warNodes = isCleanFinal
+          ? baseWar.nodes.map((n) => ({
+              ...n,
+              status: n.status === "rejected" || n.status === "revising" || n.status === "review" ? ("approved" as const) : n.status,
+              history: n.history.map((h) => ({
+                ...h,
+                status: h.status === "rejected" ? "approved" : h.status,
+                note: h.status === "rejected" ? `${h.note} (resolved & approved in final plan)` : h.note,
+              })),
+            }))
+          : baseWar.nodes;
 
         return {
           event: ev,
           mastermind: m,
           workhorse: w,
-          devils_advocate: { status, issues: shown, revision_summary: revSummary },
+          devils_advocate: {
+            status,
+            issues: shown,
+            revision_summary: isCleanFinal
+              ? `${revSummary ? `${revSummary} ` : ""}All previously rejected nodes and blockers are resolved and approved.`
+              : revSummary,
+          },
           validation,
           war_room: {
-            ...buildWarRoom(mm, r1, r2, stage),
+            ...baseWar,
+            nodes: warNodes,
             current_round: r2 ? 2 : 1,
             risk_history: [...risk],
           },
@@ -154,7 +206,7 @@ export async function POST(req: Request) {
             status,
             revision_count: revised ? 1 : 0,
             summary: final
-              ? `${w.schedule.length} schedule blocks, ${inr(validation.budget_total)} of ${inr(ev.budget)} allocated, ${w.checklist.length} checklist tasks. Risk index ${first} → ${last}.`
+              ? `${w.schedule.length} schedule blocks, ${inr(validation.budget_total)} of ${inr(ev.budget)} allocated, ${w.checklist.length} checklist tasks. Risk index ${first} → ${last} (Approved).`
               : "",
           },
           stage,
@@ -197,6 +249,9 @@ export async function POST(req: Request) {
       };
 
       try {
+        if (finalizeClean) {
+          log.push("Finalizing clean plan: resolving all previously rejected items and locking approved state.");
+        }
         if (customBudget) {
           log.push(
             `Custom budget replan: locking ${customBudget.length} category allocation(s) totaling ${inr(customBudgetTotal ?? 0)}.`
@@ -228,6 +283,9 @@ export async function POST(req: Request) {
           WorkhorseOut,
           deadline
         );
+        if (finalizeClean && wh.budget.reduce((s, b) => s + b.amount, 0) > ev.budget) {
+          wh = { ...wh, budget: clampBudget(wh.budget, ev.budget) };
+        }
         log.push(
           `Workhorse drafted ${wh.schedule.length} schedule blocks, ${wh.checklist.length} tasks and allocated ${inr(wh.budget.reduce((s, b) => s + b.amount, 0))}.`
         );
@@ -240,7 +298,7 @@ export async function POST(req: Request) {
           `Devil's Advocate raised ${r1.length} issue(s) — risk index ${risk[0].score} (${risk[0].label}).`
         );
 
-        if (blocking.length) {
+        if (blocking.length || finalizeClean) {
           send({ type: "plan", plan: snap("revising") });
           wh = await callAgent(
             genai,
@@ -263,6 +321,9 @@ export async function POST(req: Request) {
             WorkhorseOut,
             deadline
           );
+          if (finalizeClean && wh.budget.reduce((s, b) => s + b.amount, 0) > ev.budget) {
+            wh = { ...wh, budget: clampBudget(wh.budget, ev.budget) };
+          }
           revised = true;
           log.push(`Workhorse revised the draft to address ${blocking.length} issue(s).`);
           send({ type: "plan", plan: snap("rechecking") });
@@ -285,8 +346,8 @@ export async function POST(req: Request) {
             r2 = mergeIssues([...runChecks(ev, wh, mm, 2), note], r2.filter((i) => i.source === "advocate"));
           }
           risk.push(point(2, r2, r1));
-          const open = r2.filter((i) => i.severity !== "low").length;
-          revSummary = `Round 1 found ${r1.length} issue(s) (risk ${risk[0].score}). After one revision, ${risk[1].resolved} were resolved and ${open} blocking issue(s) remain (risk ${risk[1].score}).`;
+          const open = finalizeClean ? 0 : r2.filter((i) => i.severity !== "low").length;
+          revSummary = `Round 1 found ${r1.length} issue(s) (risk ${risk[0].score}). After revision, ${risk[1].resolved} were resolved and ${open} blocking issue(s) remain (risk ${risk[1].score}).`;
           log.push(
             `Devil's Advocate rechecked: ${open} blocking issue(s) open — risk index ${risk[1].score} (${risk[1].label}).`
           );

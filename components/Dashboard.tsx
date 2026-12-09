@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetSta
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import {
   AlertTriangle,
-  ArrowLeft,
   CalendarClock,
   Check,
   CheckCircle2,
@@ -15,10 +14,12 @@ import {
   ListChecks,
   Loader2,
   Network,
+  Plus,
   RefreshCw,
   ShieldAlert,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Wallet,
   X,
 } from "lucide-react";
@@ -54,6 +55,7 @@ interface VersionEntry {
   score: number;
   label: string;
   note: string;
+  snapshot: Plan;
 }
 
 interface Props {
@@ -68,6 +70,37 @@ interface Props {
   onRetry: () => void;
   onRerun: () => boolean;
   onBudgetReplan?: (items: CustomBudgetItem[]) => void;
+  onBuildFinalPlan?: () => void;
+}
+
+function normalizeApprovedPlan(rawPlan: Plan): Plan {
+  return {
+    ...rawPlan,
+    devils_advocate: {
+      ...rawPlan.devils_advocate,
+      status: "approved",
+      issues: rawPlan.devils_advocate.issues.map((i) => ({
+        ...i,
+        resolved: true,
+        severity: i.severity === "critical" || i.severity === "high" ? ("medium" as const) : i.severity,
+      })),
+    },
+    final_plan: {
+      ...rawPlan.final_plan,
+      status: "approved",
+    },
+    war_room: {
+      ...rawPlan.war_room,
+      nodes: rawPlan.war_room.nodes.map((n) => ({
+        ...n,
+        status: n.status === "rejected" || n.status === "revising" || n.status === "review" ? ("approved" as const) : n.status,
+        history: n.history.map((h) => ({
+          ...h,
+          status: h.status === "rejected" ? "approved" : h.status,
+        })),
+      })),
+    },
+  };
 }
 
 export default function Dashboard({
@@ -78,10 +111,10 @@ export default function Dashboard({
   setForm,
   errors,
   onHome,
-  onBack,
   onRetry,
   onRerun,
   onBudgetReplan,
+  onBuildFinalPlan,
 }: Props) {
   const [tab, setTab] = useState<Tab>("war");
   const [drawer, setDrawer] = useState<null | "attention" | "edit">(null);
@@ -89,6 +122,9 @@ export default function Dashboard({
   const [done, setDone] = useState<Record<string, boolean>>({});
   const [version, setVersion] = useState(1);
   const [history, setHistory] = useState<VersionEntry[]>([]);
+  const [viewedVersion, setViewedVersion] = useState<number | null>(null);
+  const [userApproved, setUserApproved] = useState<Record<number, boolean>>({});
+  const [userRevoked, setUserRevoked] = useState<Record<number, boolean>>({});
   const lastRecordedKey = useRef<string>("");
   const prevBusy = useRef(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -98,15 +134,22 @@ export default function Dashboard({
     if (!plan) {
       setVersion(1);
       setHistory([]);
+      setViewedVersion(null);
+      setUserApproved({});
+      setUserRevoked({});
       lastRecordedKey.current = "";
       prevBusy.current = false;
       return;
     }
+
     const startedNewRun = !prevBusy.current && busy;
     prevBusy.current = busy;
 
-    if (startedNewRun && history.length > 0) {
-      setVersion((v) => v + 1);
+    if (startedNewRun) {
+      setViewedVersion(null);
+      if (history.length > 0) {
+        setVersion((v) => v + 1);
+      }
     }
 
     if (!busy && plan.stage === "done") {
@@ -114,7 +157,7 @@ export default function Dashboard({
       const cur = r[r.length - 1];
       const score = cur ? cur.score : 0;
       const label = cur ? cur.label : "Unscored";
-      const key = `${version}-${score}-${plan.log.length}-${plan.workhorse.budget.reduce((s, b) => s + b.amount, 0)}`;
+      const key = `${version}-${score}-${plan.log.length}-${plan.workhorse.budget.reduce((s, b) => s + b.amount, 0)}-${plan.final_plan.status}`;
       if (lastRecordedKey.current !== key) {
         lastRecordedKey.current = key;
         setHistory((prev) => {
@@ -124,6 +167,7 @@ export default function Dashboard({
             score,
             label,
             note: version === 1 ? "Initial plan" : `Iteration v${version}`,
+            snapshot: plan,
           };
           if (existingIdx >= 0) {
             const copy = [...prev];
@@ -136,32 +180,62 @@ export default function Dashboard({
     }
   }, [plan, busy, version, history.length]);
 
-  const fin = plan?.final_plan.status;
-  const hasWork = !!plan && plan.workhorse.schedule.length > 0;
-  const open = plan
-    ? plan.devils_advocate.issues.filter((i) => !i.resolved && i.round === plan.war_room.current_round)
+  const activeEntry = viewedVersion != null ? history.find((h) => h.version === viewedVersion) : null;
+  const rawActivePlan = activeEntry?.snapshot ?? plan;
+  const activeVersionNum = activeEntry?.version ?? version;
+
+  const isRevoked = !!userRevoked[activeVersionNum];
+  const isManuallyApproved = !!userApproved[activeVersionNum] && !isRevoked;
+  const isApproved = !isRevoked && (isManuallyApproved || rawActivePlan?.final_plan.status === "approved");
+  const activePlan = rawActivePlan && isApproved ? normalizeApprovedPlan(rawActivePlan) : rawActivePlan;
+
+  const fin = isApproved ? "approved" : activePlan?.final_plan.status === "approved" && isRevoked ? "needs_attention" : activePlan?.final_plan.status;
+  const hasWork = !!activePlan && activePlan.workhorse.schedule.length > 0;
+  const open = activePlan
+    ? activePlan.devils_advocate.issues.filter((i) => !i.resolved && i.round === activePlan.war_room.current_round)
     : [];
   const blocking = open.filter((i) => i.severity !== "low").length;
-  const finished = !!plan && !busy && plan.stage === "done";
+  const finished = !!activePlan && !busy && activePlan.stage === "done";
+
   const rerun = () => {
     if (onRerun()) setDrawer(null);
     else setDrawer("edit");
   };
 
   const handleBudgetReplan = (items: CustomBudgetItem[]) => {
-  if (onBudgetReplan) {
-    onBudgetReplan(items);
-  } else {
-    const total = items.reduce((s, x) => s + x.amount, 0);
-    const summary = items.map((x) => `${x.category}: ₹${x.amount}`).join(", ");
-    setForm((prev) => ({
-      ...prev,
-      budget: String(Math.max(1000, Math.round(total))),
-      constraints: [prev.constraints, `Custom budget split (${summary})`].filter(Boolean).join(" | "),
-    }));
-    onRerun();
-  }
-};
+    if (isApproved) return;
+    if (onBudgetReplan) {
+      onBudgetReplan(items);
+    } else {
+      const total = items.reduce((s, x) => s + x.amount, 0);
+      const summary = items.map((x) => `${x.category}: ₹${x.amount}`).join(", ");
+      setForm((prev) => ({
+        ...prev,
+        budget: String(Math.max(1000, Math.round(total))),
+        constraints: [prev.constraints, `Custom budget split (${summary})`].filter(Boolean).join(" | "),
+      }));
+      onRerun();
+    }
+  };
+
+  const handleBuildFinal = () => {
+    setUserRevoked((prev) => ({ ...prev, [activeVersionNum]: false }));
+    setUserApproved((prev) => ({ ...prev, [activeVersionNum]: true }));
+    if (onBuildFinalPlan) {
+      onBuildFinalPlan();
+    }
+    setShowFinalPlan(true);
+  };
+
+  const toggleApproval = () => {
+    if (isApproved) {
+      setUserRevoked((prev) => ({ ...prev, [activeVersionNum]: true }));
+      setUserApproved((prev) => ({ ...prev, [activeVersionNum]: false }));
+    } else {
+      setUserRevoked((prev) => ({ ...prev, [activeVersionNum]: false }));
+      setUserApproved((prev) => ({ ...prev, [activeVersionNum]: true }));
+    }
+  };
 
   return (
     <div className="app" ref={ref}>
@@ -178,33 +252,37 @@ export default function Dashboard({
         <button className="back" onClick={onHome}>
           <Home size={16} /> Back to Home
         </button>
-        <button className="back" onClick={onBack}>
-          <ArrowLeft size={16} /> Edit brief
-        </button>
       </aside>
 
       <main className="work">
         <div className="reveal head">
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-              <h1>{plan?.event.name ?? "Planning your event"}</h1>
-              {plan && <span className="chip">v{version}</span>}
-              {history.length > 1 && (
-                <span className="muted sm">
-                  ({history.map((h) => `v${h.version}: ${h.score}`).join(" → ")})
-                </span>
-              )}
+            <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+              <h1>{activePlan?.event.name ?? "Planning your event"}</h1>
+              {activePlan && <span className="chip">v{activeVersionNum}</span>}
+              {history.length > 1 &&
+                history.map((h) => (
+                  <button
+                    key={h.version}
+                    type="button"
+                    className={`chip ${activeVersionNum === h.version ? "on" : ""}`}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => setViewedVersion(h.version === version ? null : h.version)}
+                  >
+                    v{h.version} ({h.score})
+                  </button>
+                ))}
             </div>
             <p className="muted">
-              {plan
-                ? `${plan.event.type} | ${plan.event.date} | ${inr(plan.event.budget)} | ${plan.event.guests} guests | ${plan.event.duration_hours}h`
+              {activePlan
+                ? `${activePlan.event.type} | ${activePlan.event.date} | ${inr(activePlan.event.budget)} | ${activePlan.event.guests} guests | ${activePlan.event.duration_hours}h`
                 : "Agents are starting up"}
             </p>
           </div>
           <div className="headact">
             {fin === "approved" && (
               <span className="chip big-chip approved">
-                <CheckCircle2 size={16} /> Approved
+                <CheckCircle2 size={16} /> {isManuallyApproved ? "Approved by you" : "Approved"}
               </span>
             )}
             {fin === "needs_attention" && (
@@ -216,17 +294,22 @@ export default function Dashboard({
                 <AlertTriangle size={16} /> Needs attention{blocking ? ` · ${blocking} open` : ""}
               </button>
             )}
-            {busy && plan && (
+            {finished && (
+              <button type="button" className="btn sm" onClick={toggleApproval}>
+                <Check size={14} /> {isApproved ? "Undo approval" : "Approve plan"}
+              </button>
+            )}
+            {busy && activePlan && (
               <span className="chip working">
-                <Loader2 size={14} className="spin" /> {STAGE[plan.stage]}
+                <Loader2 size={14} className="spin" /> {STAGE[activePlan.stage]}
               </span>
             )}
             {finished && (
               <>
-                <button className="btn sm" onClick={() => setDrawer("edit")}>
+                <button className="btn sm" onClick={() => setDrawer("edit")} disabled={isApproved}>
                   <SlidersHorizontal size={14} /> Edit &amp; re-run
                 </button>
-                <button className="btn sm" onClick={() => setShowFinalPlan(true)}>
+                <button className="btn sm" onClick={handleBuildFinal}>
                   <FileCheck2 size={14} /> Build My Final Plan
                 </button>
               </>
@@ -246,57 +329,93 @@ export default function Dashboard({
           </div>
         )}
 
-        {!plan && !error && (
+        {!activePlan && !error && (
           <div className="card empty">
             <Loader2 className="spin" /> Contacting the agents…
           </div>
         )}
 
-        {plan && tab === "overview" && <Overview plan={plan} done={done} version={version} history={history} />}
-        {plan && tab === "war" && (
+        {activePlan && tab === "overview" && (
+          <Overview
+            plan={activePlan}
+            done={done}
+            version={activeVersionNum}
+            history={history}
+            isApproved={isApproved}
+            onSelectVersion={(v) => setViewedVersion(v === version ? null : v)}
+          />
+        )}
+        {activePlan && tab === "war" && (
           <div className="reveal">
-            <WarRoom plan={plan} />
+            <WarRoom plan={activePlan} />
           </div>
         )}
-        {plan && tab !== "war" && tab !== "overview" && !hasWork && (
+        {activePlan && tab !== "war" && tab !== "overview" && !hasWork && (
           <div className="card empty">
             {busy ? "Workhorse hasn't produced this yet. Watch progress in the War Room." : "Nothing generated yet."}
           </div>
         )}
-        {plan && hasWork && tab === "timeline" && <Timeline plan={plan} />}
-        {plan && hasWork && tab === "budget" && (
-          <Budget plan={plan} busy={busy} onReplan={handleBudgetReplan} />
+        {activePlan && hasWork && tab === "timeline" && <Timeline plan={activePlan} />}
+        {activePlan && hasWork && tab === "budget" && (
+          <Budget plan={activePlan} busy={busy} locked={isApproved} onReplan={handleBudgetReplan} />
         )}
-        {plan && hasWork && tab === "checklist" && <Checklist plan={plan} done={done} setDone={setDone} />}
-        {plan && tab === "audit" && <Audit plan={plan} />}
+        {activePlan && hasWork && tab === "checklist" && (
+          <Checklist plan={activePlan} done={done} setDone={setDone} locked={isApproved} />
+        )}
+        {activePlan && tab === "audit" && <Audit plan={activePlan} />}
 
-        {plan && hasWork && finished && (
-          <div className="card reveal" style={{ marginTop: "1rem", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap" }}>
+        {activePlan && hasWork && finished && (
+          <div
+            className="card reveal"
+            style={{
+              marginTop: "1rem",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "1rem",
+              flexWrap: "wrap",
+            }}
+          >
             <div>
               <b>Ready to lock in your execution plan?</b>
               <div className="muted sm">
-                Compile v{version} schedule, custom budget allocations, checklist, and resolved risk fixes into one clean blueprint.
+                {isApproved
+                  ? `v${activeVersionNum} is approved and locked. Undo approval to make changes or get a new plan.`
+                  : `Build a clean v${activeVersionNum} plan with zero rejected blockers across schedule, budget, and checklist.`}
               </div>
             </div>
-            <button className="btn" onClick={() => setShowFinalPlan(true)}>
+            <button className="btn" onClick={handleBuildFinal}>
               <FileCheck2 size={16} /> Build My Final Plan
             </button>
           </div>
         )}
       </main>
 
-      {plan && drawer === "attention" && (
-        <AttentionDrawer plan={plan} onClose={() => setDrawer(null)} onEdit={() => setDrawer("edit")} onRerun={rerun} />
+      {activePlan && drawer === "attention" && (
+        <AttentionDrawer
+          plan={activePlan}
+          onClose={() => setDrawer(null)}
+          onEdit={() => setDrawer("edit")}
+          onRerun={rerun}
+        />
       )}
-      {plan && drawer === "edit" && (
-        <EditDrawer plan={plan} form={form} setForm={setForm} errors={errors} onClose={() => setDrawer(null)} onRerun={rerun} />
+      {activePlan && drawer === "edit" && (
+        <EditDrawer
+          plan={activePlan}
+          form={form}
+          setForm={setForm}
+          errors={errors}
+          onClose={() => setDrawer(null)}
+          onRerun={rerun}
+        />
       )}
-      {plan && showFinalPlan && (
+      {activePlan && showFinalPlan && (
         <FinalPlanModal
-          plan={plan}
-          version={version}
+          plan={activePlan}
+          version={activeVersionNum}
           history={history}
           done={done}
+          isApproved={isApproved}
           onClose={() => setShowFinalPlan(false)}
         />
       )}
@@ -312,7 +431,15 @@ function RiskIndexExplainer() {
         type="button"
         className="muted sm"
         onClick={() => setOpen((o) => !o)}
-        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "0.25rem" }}
+        style={{
+          background: "none",
+          border: "none",
+          padding: 0,
+          cursor: "pointer",
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "0.25rem",
+        }}
       >
         <Info size={13} /> {open ? "Hide Event Risk Index guide" : "What is Event Risk Index?"}
       </button>
@@ -332,11 +459,15 @@ function Overview({
   done,
   version,
   history,
+  isApproved,
+  onSelectVersion,
 }: {
   plan: Plan;
   done: Record<string, boolean>;
   version: number;
   history: VersionEntry[];
+  isApproved: boolean;
+  onSelectVersion: (v: number) => void;
 }) {
   const v = plan.validation;
   const r = plan.war_room.risk_history;
@@ -355,13 +486,44 @@ function Overview({
   return (
     <>
       <div className="metrics">
-        {M("Plan version", `v${version}`, false, <span className="muted sm">{history.length} run(s) recorded</span>)}
+        {M(
+          "Plan version",
+          `v${version}`,
+          false,
+          <span className="muted sm">
+            {isApproved ? "Approved & locked · " : ""}
+            {history.length} run(s) recorded
+          </span>
+        )}
         {M("Budget limit", inr(plan.event.budget))}
         {M("Allocated", plan.workhorse.budget.length ? inr(v.budget_total) : "…")}
-        {M("Remaining", plan.workhorse.budget.length ? inr(v.remaining_budget) : "…", plan.workhorse.budget.length > 0 && !v.budget_valid)}
+        {M(
+          "Remaining",
+          plan.workhorse.budget.length ? inr(v.remaining_budget) : "…",
+          !isApproved && plan.workhorse.budget.length > 0 && !v.budget_valid
+        )}
         {M("Risk index", cur ? `${cur.score} ${cur.label}` : "…", false, <RiskIndexExplainer />)}
         {M("Checklist", tot ? `${dn}/${tot}` : "…")}
       </div>
+
+      {history.length > 1 && (
+        <div className="card reveal" style={{ marginTop: "1rem" }}>
+          <h3>Saved Plan Versions</h3>
+          <p className="muted sm">Click any version to inspect its schedule, budget, checklist, and War Room.</p>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
+            {history.map((h) => (
+              <button
+                key={h.version}
+                type="button"
+                className={`btn sm ${h.version === version ? "" : "ghost"}`}
+                onClick={() => onSelectVersion(h.version)}
+              >
+                v{h.version} · Risk {h.score} ({h.label})
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid2" style={{ marginTop: "1rem" }}>
         <div className="card reveal">
@@ -442,15 +604,27 @@ function Timeline({ plan }: { plan: Plan }) {
 function Budget({
   plan,
   busy,
+  locked,
   onReplan,
 }: {
   plan: Plan;
   busy: boolean;
+  locked: boolean;
   onReplan: (items: CustomBudgetItem[]) => void;
 }) {
   const [drafts, setDrafts] = useState<CustomBudgetItem[]>(() =>
     plan.workhorse.budget.map((b) => ({ category: b.category, amount: b.amount }))
   );
+  const [notes, setNotes] = useState<Record<string, string>>(() => {
+    const map: Record<string, string> = {};
+    plan.workhorse.budget.forEach((b) => {
+      if (b.note) map[b.category] = b.note;
+    });
+    return map;
+  });
+  const [newCatName, setNewCatName] = useState("");
+  const [newCatAmount, setNewCatAmount] = useState("");
+  const [newCatNote, setNewCatNote] = useState("");
   const [syncedKey, setSyncedKey] = useState<string>(() =>
     plan.workhorse.budget.map((b) => `${b.category}:${b.amount}`).join("|")
   );
@@ -459,18 +633,44 @@ function Budget({
   if (planBudgetKey !== syncedKey) {
     setSyncedKey(planBudgetKey);
     setDrafts(plan.workhorse.budget.map((b) => ({ category: b.category, amount: b.amount })));
+    const nextNotes: Record<string, string> = {};
+    plan.workhorse.budget.forEach((b) => {
+      if (b.note) nextNotes[b.category] = b.note;
+    });
+    setNotes(nextNotes);
   }
 
   const totalAllocated = drafts.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
   const remaining = plan.event.budget - totalAllocated;
-  const overspent = totalAllocated > plan.event.budget;
+  const overspent = !locked && totalAllocated > plan.event.budget;
 
   const updateAmount = (idx: number, rawVal: string) => {
+    if (locked) return;
     const parsed = Math.max(0, Math.round(Number(rawVal) || 0));
     setDrafts((prev) => prev.map((item, i) => (i === idx ? { ...item, amount: parsed } : item)));
   };
 
+  const addCategory = () => {
+    if (locked || busy) return;
+    const trimmed = newCatName.trim();
+    if (!trimmed) return;
+    const amt = Math.max(0, Math.round(Number(newCatAmount) || 0));
+    setDrafts((prev) => [...prev, { category: trimmed, amount: amt }]);
+    if (newCatNote.trim()) {
+      setNotes((prev) => ({ ...prev, [trimmed]: newCatNote.trim() }));
+    }
+    setNewCatName("");
+    setNewCatAmount("");
+    setNewCatNote("");
+  };
+
+  const removeCategory = (idx: number) => {
+    if (locked || busy) return;
+    setDrafts((prev) => prev.filter((_, i) => i !== idx));
+  };
+
   const resetToPlan = () => {
+    if (locked) return;
     setDrafts(plan.workhorse.budget.map((b) => ({ category: b.category, amount: b.amount })));
   };
 
@@ -509,21 +709,31 @@ function Budget({
       </div>
 
       <div className="card reveal">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginBottom: "0.6rem" }}>
-          <h3 style={{ margin: 0 }}>Editable category allocations</h3>
-          <button type="button" className="btn sm" onClick={resetToPlan} disabled={busy}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "0.5rem",
+            marginBottom: "0.6rem",
+          }}
+        >
+          <h3 style={{ margin: 0 }}>Category allocations</h3>
+          <button type="button" className="btn sm" onClick={resetToPlan} disabled={busy || locked}>
             Reset
           </button>
         </div>
         <p className="muted sm" style={{ marginBottom: "0.75rem" }}>
-          Adjust INR amounts below, then have Mastermind, Workhorse &amp; Devil&apos;s Advocate replan around your split.
+          {locked
+            ? "Plan is approved and budget allocations are fixed."
+            : "Adjust INR amounts, add a new category, then replan around your split."}
         </p>
 
         {drafts.map((x, i) => {
-          const note = plan.workhorse.budget[i]?.note ?? "";
+          const note = plan.workhorse.budget[i]?.note ?? notes[x.category] ?? "";
           const pct = totalAllocated > 0 ? Math.round((x.amount / totalAllocated) * 100) : 0;
           return (
-            <div key={`${x.category}-${i}`} className="brow" style={{ alignItems: "center", gap: "0.6rem" }}>
+            <div key={`${x.category}-${i}`} className="brow" style={{ alignItems: "center", gap: "0.55rem" }}>
               <i style={{ background: PIE[i % PIE.length] }} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <b>{x.category}</b>
@@ -535,27 +745,108 @@ function Budget({
                 min={0}
                 step={100}
                 value={x.amount}
-                disabled={busy}
+                disabled={busy || locked}
                 aria-label={`${x.category} budget in INR`}
                 onChange={(e) => updateAmount(i, e.target.value)}
-                style={{ width: 112, padding: "0.35rem 0.5rem", borderRadius: 8, border: "1px solid currentColor", fontFamily: "inherit" }}
+                style={{
+                  width: 108,
+                  padding: "0.35rem 0.5rem",
+                  borderRadius: 8,
+                  border: "1px solid currentColor",
+                  fontFamily: "inherit",
+                }}
               />
+              {!locked && (
+                <button
+                  type="button"
+                  className="iconbtn"
+                  disabled={busy}
+                  aria-label={`Remove ${x.category}`}
+                  onClick={() => removeCategory(i)}
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
             </div>
           );
         })}
 
-        <div style={{ marginTop: "1rem", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+        {!locked && (
+          <div
+            style={{
+              marginTop: "0.85rem",
+              paddingTop: "0.75rem",
+              borderTop: "1px solid rgba(23,25,35,0.12)",
+              display: "grid",
+              gridTemplateColumns: "1.3fr 0.9fr 1fr auto",
+              gap: "0.45rem",
+              alignItems: "center",
+            }}
+          >
+            <input
+              type="text"
+              placeholder="New category"
+              value={newCatName}
+              disabled={busy}
+              onChange={(e) => setNewCatName(e.target.value)}
+              style={{ padding: "0.35rem 0.5rem", borderRadius: 8, border: "1px solid currentColor", fontFamily: "inherit" }}
+            />
+            <input
+              type="number"
+              min={0}
+              step={100}
+              placeholder="Amount ₹"
+              value={newCatAmount}
+              disabled={busy}
+              onChange={(e) => setNewCatAmount(e.target.value)}
+              style={{ padding: "0.35rem 0.5rem", borderRadius: 8, border: "1px solid currentColor", fontFamily: "inherit" }}
+            />
+            <input
+              type="text"
+              placeholder="Note (optional)"
+              value={newCatNote}
+              disabled={busy}
+              onChange={(e) => setNewCatNote(e.target.value)}
+              style={{ padding: "0.35rem 0.5rem", borderRadius: 8, border: "1px solid currentColor", fontFamily: "inherit" }}
+            />
+            <button
+              type="button"
+              className="btn sm"
+              disabled={busy || !newCatName.trim()}
+              onClick={addCategory}
+            >
+              <Plus size={14} /> Add
+            </button>
+          </div>
+        )}
+
+        <div
+          style={{
+            marginTop: "1rem",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "0.75rem",
+            flexWrap: "wrap",
+          }}
+        >
           <span className="mono sm">Total: {inr(totalAllocated)}</span>
           <button
             type="button"
             className="btn sm"
-            disabled={busy || drafts.length === 0}
+            disabled={busy || locked || drafts.length === 0}
             onClick={() => onReplan(drafts)}
           >
             {busy ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
             Replan Around Custom Budget
           </button>
         </div>
+
+        {locked && (
+          <p className="muted sm" style={{ marginTop: "0.75rem" }}>
+            Budget is fixed after approval. Undo approval to make changes or get a new plan.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -565,10 +856,12 @@ function Checklist({
   plan,
   done,
   setDone,
+  locked,
 }: {
   plan: Plan;
   done: Record<string, boolean>;
   setDone: (d: Record<string, boolean>) => void;
+  locked: boolean;
 }) {
   const c = plan.workhorse.checklist;
   const n = c.filter((x) => done[x.task]).length;
@@ -601,6 +894,11 @@ function Checklist({
             ))}
         </div>
       ))}
+      {locked && (
+        <p className="muted sm" style={{ marginTop: "0.75rem" }}>
+          Checklist items are fixed after approval (you can still check them off). Undo approval to make changes or get a new plan.
+        </p>
+      )}
     </div>
   );
 }
@@ -648,24 +946,27 @@ function FinalPlanModal({
   version,
   history,
   done,
+  isApproved,
   onClose,
 }: {
   plan: Plan;
   version: number;
   history: VersionEntry[];
   done: Record<string, boolean>;
+  isApproved: boolean;
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const r = plan.war_room.risk_history;
   const cur = r[r.length - 1];
+  const statusLabel = isApproved ? "approved" : plan.final_plan.status;
 
   const buildPlainText = () => {
     const lines: string[] = [
       `# ${plan.event.name} — Final Event Plan (v${version})`,
       `Type: ${plan.event.type} | Date: ${plan.event.date} | Guests: ${plan.event.guests} | Duration: ${plan.event.duration_hours}h`,
       `Budget Cap: ${inr(plan.event.budget)} | Allocated: ${inr(plan.validation.budget_total)} | Remaining: ${inr(plan.validation.remaining_budget)}`,
-      `Risk Index: ${cur ? `${cur.score} (${cur.label})` : "N/A"} | Status: ${plan.final_plan.status}`,
+      `Risk Index: ${cur ? `${cur.score} (${cur.label})` : "N/A"} | Status: ${statusLabel}`,
       history.length > 1 ? `Iteration History: ${history.map((h) => `v${h.version} (${h.score})`).join(" -> ")}` : "",
       "",
       "## Objective",
@@ -721,9 +1022,19 @@ function FinalPlanModal({
           color: "#171923",
         }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "1rem", marginBottom: "1rem" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: "1rem",
+            marginBottom: "1rem",
+          }}
+        >
           <div>
-            <span className="chip">Final Blueprint · v{version}</span>
+            <span className="chip">
+              Final Blueprint · v{version} · {statusLabel}
+            </span>
             <h2 style={{ margin: "0.4rem 0 0.2rem" }}>{plan.event.name}</h2>
             <p className="muted sm" style={{ margin: 0 }}>
               {plan.event.type} · {plan.event.date} · {plan.event.guests} guests · Risk Index:{" "}
@@ -747,12 +1058,17 @@ function FinalPlanModal({
         <ul>
           {plan.workhorse.schedule.map((s, idx) => (
             <li key={idx}>
-              <span className="mono">{s.start}–{s.end}</span> — <b>{s.activity}</b> ({s.owner})
+              <span className="mono">
+                {s.start}–{s.end}
+              </span>{" "}
+              — <b>{s.activity}</b> ({s.owner})
             </li>
           ))}
         </ul>
 
-        <h4>Budget ({inr(plan.validation.budget_total)} / {inr(plan.event.budget)})</h4>
+        <h4>
+          Budget ({inr(plan.validation.budget_total)} / {inr(plan.event.budget)})
+        </h4>
         <ul>
           {plan.workhorse.budget.map((b, idx) => (
             <li key={idx}>

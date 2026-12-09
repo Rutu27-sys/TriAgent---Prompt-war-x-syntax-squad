@@ -47,7 +47,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:.8rem}.metric{display:flex;flex-direction:column;gap:.2rem;padding:1rem}.metric b{font-size:1.25rem}.badm{background:#ffe3e7}
 .logline{border-left:3px solid var(--lime);padding-left:.7rem;margin:.6rem 0;color:var(--paper)}
 .riskbar{display:flex;gap:1.2rem;align-items:center;justify-content:space-between;padding:1rem 1.3rem;flex-wrap:wrap;border-radius:20px 20px 0 0}.riskn{font-size:2rem;font-weight:700}.riskn small{font-size:.9rem;color:var(--muted2)}
-.canvas{height:560px;background:#12141d;border-radius:0 0 20px 20px;border:2px solid var(--ink);overflow:hidden}
+.canvas{width:100%;height:560px;min-height:440px;position:relative;background:#12141d;border-radius:0 0 20px 20px;border:2px solid var(--ink);overflow:hidden}
 .legend{display:flex;gap:.8rem;align-items:center;font-size:.75rem;margin-top:.6rem;flex-wrap:wrap}.legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
 .wnode{width:230px;background:var(--ink);color:var(--paper);border:2.5px solid;border-radius:16px;padding:.7rem .8rem;display:flex;flex-direction:column;gap:.35rem;cursor:pointer;font-size:.85rem}
 .wtop{display:flex;justify-content:space-between;align-items:center;font-size:.7rem}.wag{color:var(--ink);padding:.05rem .5rem;border-radius:999px;font-weight:700}
@@ -63,7 +63,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .issue{padding:.9rem 0;border-top:1px dashed #cfcab9;display:flex;flex-direction:column;gap:.2rem}
 .spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 @media(max-width:980px){.metrics{grid-template-columns:repeat(2,1fr)}.grid3,.grid2{grid-template-columns:1fr}}
-@media(max-width:860px){.app{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;align-items:center;overflow-x:auto;gap:.6rem}.side nav{flex-direction:row;flex:none}.side button{white-space:nowrap}.formgrid{grid-template-columns:1fr}.span2{grid-column:auto}.canvas{height:440px}.trow{grid-template-columns:1fr}}
+@media(max-width:860px){.app{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;align-items:center;overflow-x:auto;gap:.6rem}.side nav{flex-direction:row;flex:none}.side button{white-space:nowrap}.formgrid{grid-template-columns:1fr}.span2{grid-column:auto}.canvas{width:100%;height:440px;min-height:360px}.trow{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* --- v2: agent log contrast, drawers, re-run --- */
@@ -82,3 +82,35 @@ button,input,select,textarea{font:inherit;color:inherit}
 .pass{color:#1d8a4e;font-weight:700}.fail{color:#c01f38;font-weight:700}
 .dfoot{display:flex;gap:.6rem;flex-wrap:wrap;position:sticky;bottom:-1.3rem;background:var(--paper);padding:.9rem 0 1.3rem;margin-top:1rem}
 .drawer .formgrid{grid-template-columns:1fr 1fr;padding:0;border:0;background:none}
+
+/* --- Landing paper grid, stickers & card animations --- */
+.landing-page,.wrap.hero{background-image:radial-gradient(rgba(23,25,35,.11) 1px,transparent 1px);background-size:22px 22px}
+.hero-stickers{display:flex;gap:.65rem;flex-wrap:wrap;margin-bottom:1rem}
+.mini-sticker{font-size:.78rem;padding:.22rem .75rem;box-shadow:2px 2px 0 var(--ink);transition:transform .2s ease}
+.mini-sticker.s-pink{background:var(--pink);transform:rotate(-3deg)}
+.mini-sticker.s-amber{background:var(--amber);transform:rotate(2.5deg)}
+.wrap.hero:hover .mini-sticker.s-pink{transform:rotate(-5deg) translateY(-2px)}
+.wrap.hero:hover .mini-sticker.s-amber{transform:rotate(4deg) translateY(-2px)}
+.card-pop{opacity:0;transform:translateY(16px) scale(.985);transition:opacity .45s ease,transform .45s cubic-bezier(.22,1,.36,1),box-shadow .2s ease}
+.card-pop.is-visible{opacity:1;transform:translateY(0) scale(1)}
+.feature-card:hover,.how-banner:hover{transform:translateY(-4px);box-shadow:6px 6px 0 var(--ink)}
+.anim-float{animation:floatBadge 3.6s ease-in-out infinite}
+@keyframes floatBadge{0%,100%{transform:rotate(-2.5deg) translateY(0)}50%{transform:rotate(-1deg) translateY(-4px)}}
+.outcome-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:.65rem}
+.outcome-list li{display:flex;align-items:flex-start;gap:.55rem;font-size:.95rem}
+.outcome-list svg{flex-shrink:0;margin-top:.15rem;color:#1d8a4e}
+
+.agent-card{transition:transform .25s cubic-bezier(.22,1,.36,1),box-shadow .25s ease,border-color .25s ease;border:2px solid transparent}
+.agent-card:hover{transform:translateY(-6px);box-shadow:7px 7px 0 var(--lime);border-color:var(--lime)}
+.agent-card .blob{transition:transform .25s cubic-bezier(.22,1,.36,1)}
+.agent-card .blob svg{transition:transform .2s ease}
+.agent-card:hover .blob{transform:scale(1.16);animation:trioIconSwing .65s cubic-bezier(.22,1,.36,1) forwards}
+.agent-card:hover .blob svg{transform:scale(1.12)}
+@keyframes trioIconSwing{0%{transform:scale(1) rotate(0deg)}35%{transform:scale(1.22) rotate(-18deg)}70%{transform:scale(1.18) rotate(14deg)}100%{transform:scale(1.15) rotate(0deg)}}
+
+.preset{position:relative;overflow:hidden;transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s ease}
+.preset::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 20%,rgba(255,255,255,.38) 50%,transparent 80%);transform:translateX(-110%);transition:transform .55s ease;pointer-events:none}
+.preset:hover{transform:translateY(-5px) rotate(-1.5deg) scale(1.015);box-shadow:7px 7px 0 var(--ink)}
+.preset:hover::after{transform:translateX(110%)}
+
+@media(prefers-reduced-motion:reduce){.card-pop{opacity:1;transform:none;transition:none}.anim-float,.agent-card:hover .blob{animation:none!important}.agent-card,.agent-card .blob,.agent-card .blob svg,.preset,.preset::after,.mini-sticker,.wrap.hero:hover .mini-sticker.s-pink,.wrap.hero:hover .mini-sticker.s-amber{transition:none!important;transform:none!important}}
